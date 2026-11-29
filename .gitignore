@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.env
+node_modules/
+frontend/styles.css
+docker-compose.override.yml

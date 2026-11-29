@@ -1,0 +1,122 @@
+# DVRweb v2 — ambiente de desenvolvimento/teste no servidor.
+# Nenhum segredo aqui nem em variável de ambiente: tudo vem de arquivos em
+# SECRETS_DIR (gerados por scripts/gerar_segredos.sh) montados em /run/secrets.
+# Cada serviço recebe só os segredos de que precisa.
+name: dvrweb-v2
+
+x-app: &app
+  image: ${DVRWEB_IMAGE:-dvrweb:local}
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  restart: unless-stopped
+  environment:
+    DB_HOST: db
+    DB_NAME: dvrweb
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # "assinado" exige o cabeçalho X-Inova-Auth assinado pelo gateway.
+    # "legado" aceita X-Auth-Role puro: só para desenvolvimento local, nunca atrás do gateway.
+    AUTH_MODE: ${AUTH_MODE:-assinado}
+    CAMERA_ASSETS_DIR: /data/cameras-lojas
+  networks: [interna]
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: dvrweb2_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: dvrweb
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser_password
+    secrets: [pg_superuser_password, pg_migrations_password, pg_app_password, pg_readonly_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    # Sem "ports": o banco não é publicado no host, só a rede interna o enxerga.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d dvrweb"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [interna]
+
+  # Aplica as migrações (Alembic) com o usuário dono do schema e sai.
+  migrate:
+    <<: *app
+    container_name: dvrweb2_migrate
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DB_HOST: db
+      DB_NAME: dvrweb
+      DB_USER: dvrweb_migrations
+      DB_PASSWORD_FILE: /run/secrets/pg_migrations_password
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    secrets: [pg_migrations_password]
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    <<: *app
+    container_name: dvrweb2_api
+    environment:
+      DB_HOST: db
+      DB_NAME: dvrweb
+      DB_USER: dvrweb_app
+      DB_PASSWORD_FILE: /run/secrets/pg_app_password
+      FERNET_KEYS_FILE: /run/secrets/fernet_keys
+      GATEWAY_HMAC_KEY_FILE: /run/secrets/gateway_hmac_key
+      INTERNAL_API_TOKEN_FILE: /run/secrets/internal_api_token
+      AUTH_MODE: ${AUTH_MODE:-assinado}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CAMERA_ASSETS_DIR: /data/cameras-lojas
+    secrets: [pg_app_password, fernet_keys, gateway_hmac_key, internal_api_token]
+    ports:
+      - "127.0.0.1:${API_PORT:-8020}:8000"     # só local: acesso pelo gateway
+    volumes:
+      - ${CAMERA_ASSETS_HOST_DIR:?defina CAMERA_ASSETS_HOST_DIR no .env}:/data/cameras-lojas:ro
+    # tvsweb: o TV'sWEB chama a API interna (mosaicos para os players, eventos de câmera)
+    networks: [interna, dvrs, tvsweb]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  worker:
+    <<: *app
+    container_name: dvrweb2_worker
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DB_HOST: db
+      DB_NAME: dvrweb
+      DB_USER: dvrweb_app
+      DB_PASSWORD_FILE: /run/secrets/pg_app_password
+      FERNET_KEYS_FILE: /run/secrets/fernet_keys
+      COLLECTOR_INTERVAL_MINUTES: ${COLLECTOR_INTERVAL_MINUTES:-5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    secrets: [pg_app_password, fernet_keys]
+    networks: [interna, dvrs]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+secrets:
+  pg_superuser_password:  {file: "${SECRETS_DIR:?defina SECRETS_DIR no .env}/pg_superuser_password"}
+  pg_migrations_password: {file: "${SECRETS_DIR:?defina SECRETS_DIR no .env}/pg_migrations_password"}
+  pg_app_password:        {file: "${SECRETS_DIR:?defina SECRETS_DIR no .env}/pg_app_password"}
+  pg_readonly_password:   {file: "${SECRETS_DIR:?defina SECRETS_DIR no .env}/pg_readonly_password"}
+  fernet_keys:            {file: "${SECRETS_DIR:?defina SECRETS_DIR no .env}/fernet_keys"}
+  gateway_hmac_key:       {file: "${SECRETS_DIR:?defina SECRETS_DIR no .env}/gateway_hmac_key"}
+  internal_api_token:     {file: "${SECRETS_DIR:?defina SECRETS_DIR no .env}/internal_api_token"}
+
+networks:
+  # Banco + app. "internal: true": sem saída para fora.
+  interna:
+    internal: true
+  # Saída para os DVRs das lojas (rede normal do Docker).
+  dvrs: {}
+  # Rede do TV'sWEB do mesmo ambiente (já existe; é criada pelo compose dele).
+  tvsweb:
+    external: true
+    name: ${TVSWEB_DOCKER_NETWORK:-dvrweb_tvsweb}
+
+volumes:
+  pgdata:

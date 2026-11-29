@@ -1,0 +1,43 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Visual da produção do DVRweb (igual ao v1): cartões brancos arredondados com sombra,
+   botões no azul da marca, selos arredondados, fonte do sistema. */
+
+body { height: 100dvh; }
+
+@layer components {
+  .cartao { @apply bg-white rounded-xl shadow; }
+  .cartao-titulo { @apply text-sm font-semibold text-slate-700; }
+  .btn { @apply inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg border transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primario { @apply btn bg-marca border-marca text-white hover:bg-marca-escuro hover:border-marca-escuro; }
+  .btn-sec { @apply btn bg-white border-slate-300 text-slate-700 hover:bg-slate-50; }
+  .btn-perigo { @apply btn bg-white border-red-300 text-red-600 hover:bg-red-50; }
+  .campo { @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-marca focus:outline-none focus:ring-1 focus:ring-marca; }
+  .rotulo { @apply block text-xs font-medium text-slate-500 mb-1; }
+  .tabela { @apply w-full text-sm; }
+  .tabela thead { @apply bg-slate-50 text-slate-500 text-xs uppercase; }
+  .tabela th { @apply text-left font-medium px-4 py-3; }
+  .tabela td { @apply px-4 py-3 border-t border-slate-100 align-middle; }
+  .tabela tbody tr:hover { @apply bg-slate-50; }
+  .selo { @apply inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap; }
+  .selo-ok { @apply selo bg-emerald-100 text-emerald-700; }
+  .selo-erro { @apply selo bg-red-100 text-red-700; }
+  .selo-aviso { @apply selo bg-amber-100 text-amber-700; }
+  .selo-neutro { @apply selo bg-slate-100 text-slate-600; }
+  .nav-item { @apply w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-blue-100 hover:bg-white/10 hover:text-white whitespace-nowrap; }
+  .nav-item.ativo { @apply bg-white/15 text-white; }
+  .nav-item svg { @apply h-5 w-5 shrink-0; }
+}
+
+/* Popups nativos de <select> não herdam as cores do tema. */
+select option { color: #000; background: #fff; }
+
+@media (max-width: 639px) {
+  .tabela-responsiva thead { display: none; }
+  .tabela-responsiva, .tabela-responsiva tbody, .tabela-responsiva tr { display: block; width: 100%; }
+  .tabela-responsiva tr { border: 1px solid #e2e8f0; border-radius: .5rem; margin-bottom: .5rem; padding: .25rem .5rem; }
+  .tabela-responsiva td { display: flex; justify-content: space-between; gap: 1rem; border: 0; padding: .3rem .25rem; }
+  .tabela-responsiva td::before { content: attr(data-rotulo); font-weight: 500; color: #64748b; }
+}
