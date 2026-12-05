@@ -38,5 +38,6 @@ export async function render(ctx) {
       { titulo: "Main", valor: (c) => h("span", { class: `font-mono text-xs ${bitrateBaixo(c) ? "text-amber-700" : ""}` },
         c.main_codec ? `${c.main_codec} ${fmt.resolucao(c.main_largura, c.main_altura)} ${fmt.kbps(c.main_bitrate_kbps)}` : "—") },
       { titulo: "Atualizada", valor: (c) => fmt.relativo(c.sincronizada_em) },
+      { titulo: "", valor: (c) => c.ativa ? h("a", { href: `#/aovivo/${c.id}`, class: "text-blue-600 hover:underline whitespace-nowrap" }, "Ao vivo") : "" },
     ], lista)) : vazio("Nenhuma câmera nesse filtro."));
 }

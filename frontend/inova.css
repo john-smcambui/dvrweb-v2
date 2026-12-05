@@ -1,0 +1,9 @@
+/* Visual INOVA-SO no DVRweb: barra marinho com a logo (que recolhe a barra) e topo branco com a linha em degradê. */
+#menu{background:#1f1b4e}
+#menu .nav-item{color:#cdd0e6}
+#menu .nav-item:hover{background:#2b2768;color:#fff}
+#menu .nav-item.ativo{background:#2b2768;color:#fff;box-shadow:inset 3px 0 #30b0a8}
+header:has(#titulo){position:relative}
+header:has(#titulo)::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(120deg,#30b0a8,#2090c0 38%,#29468e 72%,#1f1b4e);pointer-events:none}
+#menu.sm\:w-\[70px\] .ip-txt{display:none}
+#menu.sm\:w-\[70px\] .ip-perfil{justify-content:center;padding:6px 0}

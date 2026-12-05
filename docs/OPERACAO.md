@@ -1,83 +1,104 @@
-# DVRweb — instalação e operação
+# DVRweb v2 — operação
 
-## Requisitos
+## Implantação em produção (2026-11-29)
 
-- Linux com Docker e o plugin `docker compose`.
-- Acesso de rede do servidor aos DVRs Hikvision (HTTP/ISAPI e RTSP).
-- Um proxy/gateway na frente que faça o login e **assine** usuário e nível (ver
-  [ARQUITETURA.md](ARQUITETURA.md#login-assinado)). Sem ele a API responde `401` a tudo.
+| O quê | Antes (v1) | Agora (v2) |
+|---|---|---|
+| `http://servidor/dvr/` | `127.0.0.1:8000` (`dvr_monitor_api`) | `127.0.0.1:8020` (`dvrweb_api`), login assinado |
+| Coletor | `dvr_monitor_worker` | `dvrweb_worker` |
+| Banco | `dvr_monitor_db` (superusuário) | `dvrweb_db` (próprio, 3 usuários limitados) |
+| API interna do TV'sWEB | `http://dvr_monitor_api:8000` | `http://dvrweb_api:8000` (mesmas rotas, mesmos ids de DVR) |
+| Teste | `/dvr/` em `:8088` = v1 staging | `/dvr/` em `:8088` = v2 teste (desde 2026-11-29 à tarde; antes `/dvr2/`, que agora redireciona); v1 staging desligado |
 
-## Instalar
+O que foi feito, na ordem:
 
-```bash
-git clone <este repositório> dvrweb && cd dvrweb
-cp .env.example .env && chmod 600 .env          # ajuste portas e pastas
-scripts/gerar_segredos.sh /srv/dvrweb/secrets    # o mesmo caminho de SECRETS_DIR
-docker network create dvrweb_tvsweb              # rede do TV'sWEB (ou o nome que estiver no .env)
-docker compose build
-docker compose up -d                             # o serviço migrate cria/atualiza o banco
-docker compose ps                                # api e worker "Up", migrate "Exited (0)"
-```
+1. `dvrweb-v2` commitado; clone `dvrweb/dvrweb-v2-producao` com `.env` e
+   `docker-compose.override.yml` próprios; segredos novos em `secrets/dvrweb-v2-producao`.
+2. Banco de produção criado (migrações Alembic) e dados importados do v1 de produção com
+   `migrar_v1 --aplicar` (v1 só lido): 6 DVRs com os MESMOS ids (1,2,3,4,8,9), senhas
+   recifradas com a chave nova, 61 incidentes, 92 mil leituras de HDD, 50 pinos, 1 foto.
+3. TV'sWEB de produção: `DVRWEB_INTERNAL_URL/TOKEN` apontando para o v2
+   (backup: `tvsweb/backups/.env.antes_dvrweb_v2_*`).
+4. Gateway de produção: njs + chave, `/dvr/` → v2 (release `20261129_094553`;
+   a anterior, com o v1, é `20261104_085750`).
+5. v1 de produção e de teste: `docker compose stop api worker`. **Os bancos `dvr_monitor_db`
+   e `dvr_staging_db` continuam ligados: hospedam os bancos do TV'sWEB.**
+6. TV'sWEB de teste apontando para o v2 de teste; o DVR do DVR 74 foi renumerado para o
+   id 5 no v2 de teste (`scripts/renumerar_dvr.sql`) para bater com os mosaicos do TV'sWEB.
 
-Segredos criados (um arquivo cada, nunca no git nem em variável de ambiente):
+## Rollback para o v1 (produção) — ~2 minutos
 
-| Arquivo | Para quê |
-|---|---|
-| `pg_superuser_password`, `pg_migrations_password`, `pg_app_password`, `pg_readonly_password` | Postgres e os três usuários limitados |
-| `fernet_keys` | chaveiro das senhas dos DVRs (`id:chave` por linha; a primeira cifra) |
-| `gateway_hmac_key` | chave do login assinado (o gateway usa o mesmo arquivo) |
-| `internal_api_token` | token da API interna (`X-Internal-Token`), usado pelo TV'sWEB |
-
-**Guarde uma cópia dos segredos fora do servidor.** Sem o `fernet_keys` as senhas dos DVRs
-cadastradas não podem ser lidas de novo.
-
-## Atualizar
-
-```bash
-git pull --ff-only
-docker tag dvrweb:local dvrweb:anterior          # imagem para voltar, se precisar
-docker compose build && docker compose up -d     # migrações rodam sozinhas
-```
-
-## Backup
+> Atenção: a release `20261104_085750` do gateway é anterior às rotas dos quiosques
+> (publicadas em 2026-11-29, release `20261129_101259`). Voltar para ela desliga o pareamento
+> e o mosaico das telas de inibição. Se os quiosques já estiverem em uso, em vez do passo 2
+> troque só o bloco `/dvr/` do `new_config/nginx.conf` de volta para `127.0.0.1:8000` (sem
+> `X-Inova-Auth`) e rode `./deploy.sh`.
 
 ```bash
-docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > dvrweb_$(date +%Y%m%d_%H%M).sql
+# 1. v1 de volta
+cd /srv/inova-tech/dvrweb/hikvision-dvr-monitor/backend && docker compose start api worker
+
+# 2. gateway: volta o symlink para a release anterior e reinicia
+cd /srv/inova-tech/gateway/gateway-nginx
+ln -sfn releases/20261104_085750 current
+docker compose -f current/docker-compose.yml up -d --force-recreate
+cp /srv/inova-tech/dvrweb/dvrweb-v2-producao/docs/deploy.conf.producao.v1 deploy.conf
+
+# 3. TV'sWEB de produção de volta para a API do v1
+cd /srv/inova-tech/tvsweb
+cp backups/.env.antes_dvrweb_v2_<data> .env && docker compose up -d tvsweb-api tvsweb-streamer
+
+# 4. (opcional) parar o v2
+cd /srv/inova-tech/dvrweb/dvrweb-v2-producao && docker compose stop api worker
 ```
 
-Junto com o dump, guarde a pasta de segredos (principalmente `fernet_keys`).
+O v1 não foi alterado: banco, código e `.env` estão como em 2026-11-04. O que mudou no
+v2 depois da troca (cadastros, mosaicos, incidentes) não volta para o v1.
 
-## Voltar uma atualização
-
-1. `docker tag dvrweb:anterior dvrweb:local && docker compose up -d`
-2. Se a atualização tinha migração de banco: restaure o dump feito antes
-   (`psql ... < dump.sql` num banco vazio) ou rode `alembic downgrade <revisão>` no serviço
-   `migrate`.
-
-## Trocar a chave das senhas dos DVRs
-
-1. Acrescente uma linha nova **no topo** de `fernet_keys` (`2:<chave nova>`; a chave sai de
-   `openssl rand -base64 32 | tr '+/' '-_'`).
-2. `docker compose up -d --force-recreate api worker`. Senhas novas usam a chave 2; as antigas
-   continuam legíveis pela 1.
-3. Para recifrar tudo, salve cada DVR de novo no cadastro. Depois a linha 1 pode sair.
-
-## Problemas comuns
-
-| Sintoma | Causa provável |
-|---|---|
-| Todas as câmeras "sem gravação" | relógio do DVR muito diferente: veja o desvio no detalhe do DVR |
-| DVR "erro de autenticação" | usuário/senha do monitoramento errados, ou o DVR bloqueou o IP por tentativas |
-| API responde `401` em tudo | o gateway não está assinando (`X-Inova-Auth`) ou a chave HMAC é diferente |
-| Mosaico sem imagem na tela | o PC da tela não alcança o DVR na porta RTSP, ou o usuário de visualização não tem permissão de ao vivo |
-
-Diagnóstico de um DVR, sem alterar nada:
+## Importar de novo do v1 (só se necessário)
 
 ```bash
-docker compose exec api python -m app.scripts.diagnostico_isapi <dvr_id> <canal>
-docker compose exec api python -m app.scripts.diagnostico_sinal <dvr_id>
-docker compose exec api python -m app.scripts.testar_rtsp <camera_id>
+S=/srv/inova-tech/secrets/dvrweb-v2-producao
+docker run --rm --network dvrweb-v2-producao_interna --network backend_default \
+  -e DB_HOST=dvrweb_db -e DB_USER=dvrweb_migrations -e DB_PASSWORD_FILE=/run/secrets/pg \
+  -e FERNET_KEYS_FILE=/run/secrets/fernet_keys \
+  -v $S/pg_migrations_password:/run/secrets/pg:ro -v $S/fernet_keys:/run/secrets/fernet_keys:ro \
+  -v /srv/inova-tech/dvrweb/hikvision-dvr-monitor/backend/.env:/run/v1/.env:ro \
+  --user "$(id -u):$(id -g)" dvrweb-v2:producao \
+  python -m app.scripts.migrar_v1 --v1-host dvr_monitor_db --v1-env /run/v1/.env   # + --aplicar
 ```
+DVR já existente (mesmo IP+porta) é pulado.
 
-`scripts/renumerar_dvr.sql` troca o id de um DVR (útil para alinhar ids entre ambientes):
-`psql -v de=<id> -v para=<id> -f scripts/renumerar_dvr.sql`.
+## Pendências
+
+- Cadastrar em cada DVR um usuário **só de visualização ao vivo** e preencher na edição do DVR.
+- Todos os DVRs usam o usuário `admin` para monitoramento: trocar por um usuário próprio.
+- Gateway em HTTP: passar para HTTPS (certificado da Tailscale ou CA interna).
+- TV'sWEB/gateway de teste: as mudanças da integração (quiosques → mosaicos do v2, player
+  1.1.1, njs) não foram commitadas; estão misturadas com alterações pendentes de outras pessoas.
+- Senhas do v1 antigas continuam no histórico do git do v1 (já trocadas em 2026-11-04).
+
+## TV'sWEB em produção com quiosques (2026-11-29)
+
+- Código: tvsweb 93ee8ec -> 2c0a068 (git pull --ff-only). `.env` ganhou DVRWEB2_INTERNAL_URL/TOKEN (token = secrets/dvrweb-v2-producao/internal_api_token).
+- Banco: coluna quiosques.dvrweb2_mosaico_id e tabelas de quiosque criadas na subida.
+- Gateway de produção: commit 2b1e6ca (rotas do agente em /tv/api/v1/kiosk/...).
+- Backup: tvsweb/backups/pre_quiosques_20261129_101103 (tvsweb.dump, env.anterior, commit_anterior.txt) e imagem tvsweb-api:pre-quiosques-20261129_101103.
+
+Rollback:
+1. `cd tvsweb && git reset --hard $(cat backups/pre_quiosques_20261129_101103/commit_anterior.txt) && cp backups/pre_quiosques_20261129_101103/env.anterior .env`
+2. `docker tag tvsweb-api:pre-quiosques-20261129_101103 tvsweb-api && docker compose up -d tvsweb-api tvsweb-streamer`
+3. Banco só se necessário: `docker exec -i dvr_monitor_db pg_restore -U dvr_admin -d tvsweb --clean < backups/pre_quiosques_20261129_101103/tvsweb.dump`
+4. Gateway: `cd gateway/gateway-nginx && git revert 2b1e6ca && ./deploy.sh` (ou religar a release anterior em releases/).
+
+## Câmeras ao vivo no navegador (teste, 04/12/2026)
+
+Menu **Ao vivo** (`#/aovivo`, ou `#/aovivo/<id>` para abrir uma câmera): grade de 1, 4 ou 9 câmeras, filtro por loja e qualidade (sub stream por padrão; main stream só para uma câmera). Atalhos: "Ao vivo" na lista de câmeras e "Vídeo ao vivo" no mapa da loja.
+
+- Endpoint `GET /api/v1/gravacoes/ao-vivo?camera_id=&principal=false` — usa o perfil **ao vivo** do DVR (cai no de monitoramento se não houver), sonda o canal antes (canal fora do ar → 502) e entrega MP4 fragmentado via ffmpeg, sem disco (`isapi.stream_live_pipe`, o mesmo código do v1).
+- Cada câmera aberta é um ffmpeg no container da API; fechar a tela ou trocar a câmera encerra o processo.
+- Conferir: `docker logs dvrweb2_api | grep "codec ao vivo"`.
+
+## Visual INOVA-SO (teste, 04/12/2026)
+
+`frontend/inova.css` (barra marinho, topo com linha em degradê) e `/_portal/inova-apps.css` do gateway. A logo do INOVA-SO é o botão de recolher, o perfil fica no rodapé e o Sair volta aos aplicativos. Detalhes no documento do INOVA-SO.

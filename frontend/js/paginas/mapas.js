@@ -116,7 +116,8 @@ export async function render(ctx) {
     const fotoVivo = h("div", { class: "aspect-video bg-slate-900 rounded flex items-center justify-center text-xs text-slate-400" },
       h("button", { class: "btn-sec text-xs", onclick: () => limpar(fotoVivo,
         h("img", { src: `api/v1/cameras/${c.id}/foto?t=${Date.now()}`, class: "w-full h-full object-contain rounded", alt: "ao vivo",
-          onerror: (e) => e.target.replaceWith(h("span", {}, "DVR não entregou imagem agora")) })) }, "Ver foto ao vivo"));
+          onerror: (e) => e.target.replaceWith(h("span", {}, "DVR não entregou imagem agora")) })) }, "Ver foto ao vivo"),
+      h("a", { href: `#/aovivo/${c.id}`, class: "btn-sec text-xs ml-2" }, "Vídeo ao vivo"));
     limpar(painel, cartao(c.nome,
       h("p", { class: "text-xs text-slate-500" }, `${dvrs[c.dvr_id]?.nome ?? "DVR"} · canal ${c.canal}`),
       h("div", { class: "flex gap-2 my-2" }, seloSimNao(c.sinal_video, "Sinal OK", "Sem sinal"), seloSimNao(c.gravando, "Gravando", "Sem gravação")),

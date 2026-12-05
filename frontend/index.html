@@ -3,9 +3,11 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>DVRWeb | Exemplo</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232b4c9b'/%3E%3Cpath d='M5 9.5A1.5 1.5 0 0 1 6.5 8h7A1.5 1.5 0 0 1 15 9.5v5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 14.5z' fill='white'/%3E%3Cpath d='M15 11l4-2v6l-4-2z' fill='white'/%3E%3C/svg%3E" />
+<title>DVRweb</title>
+<link rel="icon" type="image/png" href="/inova/favicon.png">
 <link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="/_portal/inova-apps.css" />
+<link rel="stylesheet" href="inova.css" />
 <script type="module" src="js/app.js"></script>
 </head>
 <body class="bg-slate-50 text-slate-800 overflow-hidden">
@@ -14,20 +16,10 @@
 
     <aside id="menu" class="w-[260px] sm:w-[260px] shrink-0 bg-marca text-white flex flex-col fixed inset-y-0 left-0 z-40 -translate-x-full transition-all duration-300 overflow-hidden sm:static sm:translate-x-0">
       <div id="menu-cabecalho" class="h-16 px-3 flex items-center gap-2 border-b border-white/10">
-        <button id="btn-recolher" title="Minimizar menu" aria-label="Minimizar menu" class="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg hover:bg-white/10 text-white">
-          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-        </button>
+        <button id="btn-recolher" title="Recolher/expandir o menu" aria-label="Recolher ou expandir o menu" class="ip-logo"><img class="ip-marca-img" src="/inova/marca.webp" alt="INOVA-SO"></button>
         <div id="menu-marca" class="nav-label flex items-center gap-2 overflow-hidden whitespace-nowrap">
-        <div class="h-8 w-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 24 24" class="h-5 w-5 text-white" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h9A1.5 1.5 0 0 1 15 8.5v7A1.5 1.5 0 0 1 13.5 17h-9A1.5 1.5 0 0 1 3 15.5v-7Z"/>
-            <path d="M15 10.5l4.2-2.4A.8.8 0 0 1 20.4 8.8v6.4a.8.8 0 0 1-1.2.7L15 13.5"/>
-            <path d="M5 11.5h1.6l1-2 1.4 4 1-2H12"/>
-          </svg>
-        </div>
         <div class="leading-tight">
           <p class="font-semibold text-sm">DVRWeb</p>
-          <p class="text-[11px] text-blue-200">Supermercados Exemplo</p>
         </div>
         </div>
       </div>
@@ -44,6 +36,10 @@
         <a href="#/cameras" data-rota="cameras" class="nav-item" title="Câmeras">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="14" rx="1.5"/><path d="M16 10.2l4.2-2.7a.8.8 0 0 1 1.3.7v7.6a.8.8 0 0 1-1.3.7L16 13.8"/></svg>
           <span class="nav-label">Câmeras</span>
+        </a>
+        <a href="#/aovivo" data-rota="aovivo" class="nav-item" title="Ao vivo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg>
+          <span class="nav-label">Ao vivo</span>
         </a>
         <a href="#/gravacoes" data-rota="gravacoes" class="nav-item" title="Gravações">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5Z"/></svg>
@@ -66,11 +62,12 @@
 
       <div class="px-3 py-3 border-t border-white/10 space-y-2">
         <!-- só aparece atrás do gateway (http://IP/dvr/): volta para a tela de aplicações -->
-        <a id="btn-sair" href="/" title="Sair (voltar para as aplicações)" class="nav-item hidden">
+        <button type="button" class="ip-perfil" data-inova-perfil aria-haspopup="true" aria-expanded="false" aria-label="Seu perfil"><span class="ip-av"></span><span class="ip-txt"><b></b><small></small></span></button>
+        <a id="btn-sair" href="/inova/" title="Voltar aos aplicativos" class="nav-item hidden">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
           <span class="nav-label">Sair</span>
         </a>
-        <div id="sessao" class="nav-label text-[11px] text-blue-100 text-center"></div>
+        <div id="sessao" hidden></div>
         <p class="nav-label text-[10px] text-blue-300/70 text-center whitespace-nowrap">Criado por: John Lucky | © 2026 | v2.0.0</p>
       </div>
     </aside>

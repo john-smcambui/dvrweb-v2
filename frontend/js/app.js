@@ -7,6 +7,7 @@ const ROTAS = [
   [/^\/dvrs\/?$/, "dvrs", "Lojas e DVRs", "Inventário de DVRs por loja"],
   [/^\/dvrs\/(\d+)$/, "dvr", "DVR", "Aparelho, discos e câmeras"],
   [/^\/cameras\/?$/, "cameras", "Câmeras", "Todas as câmeras, com sinal, gravação e configuração dos streams"],
+  [/^\/aovivo(?:\/(\d+))?\/?$/, "aovivo", "Ao vivo", "Câmeras ao vivo no navegador"],
   [/^\/mosaicos\/?$/, "mosaicos", "Mosaicos", "Layouts das telas de inibição (escolhidos no TV'sWEB)"],
   [/^\/mosaicos\/(novo|\d+)$/, "mosaico", "Mosaico", "Até 4 câmeras por tela"],
   [/^\/gravacoes\/?$/, "gravacoes", "Gravações", "Buscar, assistir e baixar gravações (horário do DVR)"],
@@ -67,14 +68,14 @@ async function navegar() {
   document.querySelectorAll("#nav [data-rota]").forEach((a) => a.classList.toggle("ativo", a.dataset.rota === raiz));
   titulo.textContent = nome;
   document.getElementById("subtitulo").textContent = sub || "";
-  document.title = `${nome} | DVRWeb`;
+  document.title = `${nome} · DVRweb`;
   limpar(acoesTopo);
   limpar(conteudo, h("p", { class: "text-sm text-slate-500" }, "Carregando…"));
 
   const ctx = {
     params, consulta, sessao,
     vivo: () => minha === geracao,
-    titulo: (t) => { titulo.textContent = t; document.title = `${t} | DVRWeb`; },
+    titulo: (t) => { titulo.textContent = t; document.title = `${t} · DVRweb`; },
     acoes: (...els) => limpar(acoesTopo, ...els),
     recarregar: () => navegar(),
   };

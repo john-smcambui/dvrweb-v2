@@ -104,6 +104,24 @@ async def assistir(request: Request, camera_id: int, playback_uri: str = Query(.
     return StreamingResponse(gerador, media_type="video/mp4", headers={"Accept-Ranges": "none", "Cache-Control": "no-store"})
 
 
+@router.get("/ao-vivo")
+async def ao_vivo(request: Request, camera_id: int, principal: bool = False,
+                  db: Session = Depends(get_db), _: Usuario = Depends(usuario_atual)):
+    """Câmera AO VIVO no navegador (<video>), como no v1: o ffmpeg lê o RTSP do DVR e entrega MP4
+    fragmentado na hora, sem disco. Sub-stream por padrão. O probe roda antes do StreamingResponse
+    para um canal fora do ar virar 502 de verdade, e não um vídeo preso em "carregando"."""
+    _exigir_ffmpeg()
+    cam = _camera(db, camera_id)
+    conn = ConexaoDVR.ao_vivo(cam.dvr)     # perfil só de visualização, quando cadastrado
+    try:
+        codec = await isapi.probe_live_codec(conn, cam.canal, not principal)
+    except RuntimeError as exc:
+        logger.warning("ao vivo: câmera %s não respondeu: %s", cam.id, exc)
+        raise HTTPException(502, "A câmera não respondeu ao vivo.") from exc
+    return StreamingResponse(isapi.stream_live_pipe(conn, cam.canal, not principal, codec, request),
+                             media_type="video/mp4", headers={"Accept-Ranges": "none", "Cache-Control": "no-store"})
+
+
 @router.get("/baixar")
 async def baixar(request: Request, camera_id: int, playback_uri: str = Query(...),
                  db: Session = Depends(get_db), u: Usuario = Depends(usuario_atual)):
